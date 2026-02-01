@@ -7,3 +7,5 @@ HAVING SUM("QuantiteProduit") > 5;
 /*
 select * from "Details" where "NomProduit" = 'bourama';
 */
+
+select * from "Details";
