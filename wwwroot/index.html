@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>Ma Page de Commande</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f0f0f0;
+        }
+
+        .container {
+            background-color: white;
+            padding: 20px;
+            border: 1px solid #ccc;
+            width: 80%;
+            margin: auto;
+        }
+
+        h1 {
+            color: blue;
+            text-align: center;
+        }
+
+        .form-group {
+            margin-bottom: 10px;
+        }
+
+        label {
+            display: inline-block;
+            width: 150px;
+        }
+
+        input {
+            padding: 5px;
+        }
+
+        button {
+            padding: 10px 20px;
+            cursor: pointer;
+        }
+
+        .btn-blue {
+            background-color: #007bff;
+            color: white;
+            border: none;
+        }
+
+        .btn-green {
+            background-color: #28a745;
+            color: white;
+            border: none;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+
+        table,
+        th,
+        td {
+            border: 1px solid black;
+        }
+
+        th,
+        td {
+            padding: 10px;
+            text-align: left;
+        }
+
+        #recap {
+            background-color: #d4edda;
+            padding: 20px;
+            border: 1px solid #c3e6cb;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container" id="mainContainer">
+        <h1>Ma commande</h1>
+        <p style="text-align:center;"><a href="commandes.html">Voir l'historique de toutes les commandes</a></p>
+        <div id="formSection">
+            <h3>Ajouter un article</h3>
+            <div class="form-group">
+                <label>Nom de l'article :</label>
+                <input type="text" id="nomArticle" list="artList">
+                <datalist id="artList"></datalist>
+            </div>
+            <div class="form-group">
+                <label>Quantité :</label>
+                <input type="number" id="quantite" value="1">
+            </div>
+            <div class="form-group">
+                <label>Prix :</label>
+                <span id="prixLabel">0.00</span> €
+                <input type="hidden" id="prixVal" value="0">
+            </div>
+            <button class="btn-blue" onclick="ajouterAuPanier()">Enregistrer l'article</button>
+        </div>
+        <div id="panierSection" style="display:none;">
+            <h3>Articles dans mon panier</h3>
+            <table id="panierTable">
+                <thead>
+                    <tr>
+                        <th>Article</th>
+                        <th>Quantité</th>
+                        <th>Prix</th>
+                        <th>Total</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+            <p><strong>Total à payer : <span id="totalPanier">0.00</span> €</strong></p>
+            <button class="btn-green" onclick="validerCommande()">Passer la commande</button>
+        </div>
+    </div>
+    <div class="container" id="recapSection" style="display:none;">
+        <h1>Merci !</h1>
+        <p>Votre commande a été enregistrée avec succès.</p>
+        <div id="recapDetails"></div>
+        <br>
+        <button onclick="recommencer()">Faire une autre commande</button>
+    </div>
+    <script>
+        let panier = [];
+        async function chargerNoms() {
+            try {
+                let res = await fetch('/api/Articles/names');
+                let noms = await res.json();
+                let list = document.getElementById('artList');
+                noms.forEach(n => {
+                    let opt = document.createElement('option');
+                    opt.value = n;
+                    list.appendChild(opt);
+                });
+            } catch (e) { }
+        }
+        chargerNoms();
+        document.getElementById('nomArticle').onchange = async function () {
+            let nom = this.value;
+            try {
+                let res = await fetch('/api/Articles/price/' + nom);
+                let prix = await res.json();
+                document.getElementById('prixLabel').innerText = prix.toFixed(2);
+                document.getElementById('prixVal').value = prix;
+            } catch (e) { }
+        };
+        function ajouterAuPanier() {
+            let nom = document.getElementById('nomArticle').value;
+            let qte = parseInt(document.getElementById('quantite').value);
+            let prix = parseFloat(document.getElementById('prixVal').value);
+            if (!nom) {
+                alert("Mettre un nom d'article");
+                return;
+            }
+            panier.push({ nom, qte, prix });
+            afficherPanier();
+            document.getElementById('nomArticle').value = "";
+            document.getElementById('quantite').value = "1";
+            document.getElementById('prixLabel').innerText = "0.00";
+            document.getElementById('prixVal').value = "0";
+        }
+        function afficherPanier() {
+            let tbody = document.querySelector('#panierTable tbody');
+            tbody.innerHTML = "";
+            let total = 0;
+            panier.forEach(item => {
+                let ligne = document.createElement('tr');
+                let st = item.prix * item.qte;
+                total += st;
+                ligne.innerHTML = `<td>${item.nom}</td><td>${item.qte}</td><td>${item.prix.toFixed(2)}</td><td>${st.toFixed(2)}</td>`;
+                tbody.appendChild(ligne);
+            });
+            document.getElementById('totalPanier').innerText = total.toFixed(2);
+            document.getElementById('panierSection').style.display = "block";
+        }
+        async function validerCommande() {
+            let data = {
+                idClient: 1,
+                idEmetteur: 1,
+                refFacture: 'CMD-' + Date.now(),
+                details: panier.map(item => ({
+                    nomProduit: item.nom,
+                    quantiteProduit: item.qte,
+                    prixUnitaire: item.prix,
+                    tauxTva: 20
+                }))
+            };
+            try {
+                let res = await fetch('/api/Factures', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                if (res.ok) {
+                    let facture = await res.json();
+                    alert("Merci pour votre commande");
+                    montrerRecap(facture);
+                } else {
+                    alert("Erreur serveur");
+                }
+            } catch (e) {
+                alert("Erreur de connexion");
+            }
+        }
+        function montrerRecap(f) {
+            document.getElementById('mainContainer').style.display = "none";
+            document.getElementById('recapSection').style.display = "block";
+            let html = "<ul>";
+            f.details.forEach(d => {
+                html += `<li>${d.nomProduit} (x${d.quantiteProduit}) - ${d.totalHt.toFixed(2)} €</li>`;
+            });
+            html += "</ul><p><strong>Montant Total : " + f.totalTtc.toFixed(2) + " €</strong></p>";
+            document.getElementById('recapDetails').innerHTML = html;
+        }
+        function recommencer() {
+            panier = [];
+            document.getElementById('panierSection').style.display = "none";
+            document.getElementById('recapSection').style.display = "none";
+            document.getElementById('mainContainer').style.display = "block";
+        }
+    </script>
+</body>
+
+</html>

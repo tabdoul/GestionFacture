@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>Résultat des requêtes</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f9f9f9;
+        }
+
+        .container {
+            background-color: white;
+            padding: 20px;
+            border: 1px solid #ccc;
+            box-shadow: 2px 2px 5px #ddd;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 13px;
+        }
+
+        th,
+        td {
+            border: 1px solid #ccc;
+            padding: 8px;
+            text-align: left;
+        }
+
+        th {
+            background-color: #f2f2f2;
+            color: #333;
+        }
+
+        h1 {
+            margin-top: 0;
+        }
+
+        .error-msg {
+            background-color: #fceea7;
+            padding: 10px;
+            border: 1px solid #e6db55;
+            margin-bottom: 20px;
+            color: #856404;
+            display: none;
+        }
+
+        .sql-debug {
+            font-size: 11px;
+            color: #888;
+            margin-top: 20px;
+            border-top: 1px dashed #ccc;
+            padding-top: 10px;
+            font-family: monospace;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>Résultat des requêtes</h1>
+        <div id="connectionError" class="error-msg">
+            <strong>Attention :</strong> Vous avez ouvert ce fichier localement. <br>
+            Pour que la base de données fonctionne, vous devez utiliser cette adresse :
+            <a href="http://localhost:5142/commandes.html">http://localhost:5142/commandes.html</a>
+        </div>
+        <div id="tableContainer">
+            <table id="resultTable">
+                <thead id="tableHead"></thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+        <div id="sqlDebug" class="sql-debug">Script SQL lu : <span id="sqlText">...</span></div>
+    </div>
+    <script>
+        if (window.location.protocol === 'file:') {
+            document.getElementById('connectionError').style.display = 'block';
+        }
+        async function chargerResultat() {
+            try {
+                let sqlFileRes = await fetch('/commandes_sql.sql?t=' + Date.now());
+                let sqlText = await sqlFileRes.text();
+                document.getElementById('sqlText').innerText = sqlText;
+                let res = await fetch('/api/Factures/execute-sql?t=' + Date.now());
+                if (!res.ok) throw new Error("Le serveur ne répond pas (vérifiez qu'il est lancé)");
+                let data = await res.json();
+                let head = document.getElementById('tableHead');
+                let body = document.getElementById('tableBody');
+                head.innerHTML = "";
+                body.innerHTML = "";
+                if (!data || data.length === 0) {
+                    body.innerHTML = "<tr><td colspan='100' style='padding:20px; text-align:center;'>Aucune donnée trouvée. Vérifiez votre requête SELECT.</td></tr>";
+                    return;
+                }
+                if (data[0].Erreur) {
+                    body.innerHTML = `<tr><td colspan='100' style="color:red; padding:20px; font-weight:bold;">Erreur SQL : ${data[0].Erreur}</td></tr>`;
+                    return;
+                }
+                let colonnes = Object.keys(data[0]);
+                let trHead = document.createElement('tr');
+                colonnes.forEach(col => {
+                    let th = document.createElement('th');
+                    th.innerText = col;
+                    trHead.appendChild(th);
+                });
+                head.appendChild(trHead);
+                data.forEach(row => {
+                    let tr = document.createElement('tr');
+                    colonnes.forEach(col => {
+                        let td = document.createElement('td');
+                        td.innerText = row[col] === null ? "NULL" : row[col];
+                        tr.appendChild(td);
+                    });
+                    body.appendChild(tr);
+                });
+            } catch (e) {
+                document.getElementById('tableBody').innerHTML = `<tr><td colspan='100' style="color:red; padding:20px;">Erreur : ${e.message}</td></tr>`;
+                console.error("Erreur", e);
+            }
+        }
+        chargerResultat();
+        setInterval(chargerResultat, 2000);
+    </script>
+</body>
+
+</html>
